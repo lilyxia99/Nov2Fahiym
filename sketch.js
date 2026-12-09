@@ -1,4 +1,4 @@
-// 从第几幕开始（1 = S1，2 = S2，3 = S3，4 = S4）。调试某一幕时改这里
+// 从第几幕开始（1 = S1，2 = S2，3 = S3，4 = S4，5 = S5）。调试某一幕时改这里
 let START_SCENE = 4;
 
 // 所有文字用的字体（Google Fonts 的 Short Stack，index.html 里已经引入）
@@ -152,6 +152,7 @@ let S4 = {
   textY: 0.6,
   textDelay: 0.5,       // fahiym 完全出现之后，等几秒再出字
   textFade: 1.5,        // 字淡入的秒数
+  holdSec: 0.5,         // 字完全显现之后，等几秒进入 S5（没有场景切换，画面保持不变，直接可以继续擦）
   maskW: 1600,          // 擦除遮罩的宽度（越大越细腻，也越吃内存）
   gridW: 160,           // 统计擦除比例用的小网格宽度
 
@@ -176,6 +177,48 @@ let S4 = {
   snap: undefined,      // S3 最后一帧的截图
   snapG: undefined,
   transStart: null,
+}
+
+let S5 = {
+  // S5 没有场景切换：S4 的画面保持不变，S4 的字淡出，玩家可以继续擦。
+  // 擦的是 S4 的整张画面，但 figure.png 的形状（S1 里那对人）里的 S4 画面会保留下来，
+  // 相当于 figure 当 image mask：底下是"只剩 figure 形状的 S4 图"，上面盖着完整的 S4 图。
+  // 擦到 threshold 之后，其余部分全部消失，只剩 figure 形状里的画面，然后出字。
+
+  // ---- 参数 ----
+  brushSize: 100,        // 擦除笔刷直径（屏幕像素）
+  threshold: 0.8,       // figure 以外的区域擦掉多少算完成
+  s4TextFade: 0.8,      // 刚进入 S5 时，S4 的字淡出的秒数
+  revealFade: 1.5,      // 完成后，剩下的部分全部消失的秒数
+  under: 'color',       // 擦出来的地方显示什么：'color' = 纯色 underColor | 'leaf' = S1 的 leaf 图
+  underColor: '#ffffff',
+  text: 'Leilei ♥ Fahiym\n2026 Nov',
+  textSize: 20,
+  // 字的颜色，改这一个就行。几个备选：
+  //   '#ff8fb1' 柔粉（默认） | '#ffc2d6' 浅粉 | '#ff6f9f' 玫粉 | '#ff5c8a' 亮粉 | '#f7a8c4' 偏灰的粉
+  // 注意：底色是白色的话浅粉会不明显，可以改深一点，或者把 underColor 换成深色
+  textColor: '#ff8368',
+  textX: 0.5,
+  textY: 0.3,
+  textDelay: 0.3,       // 完成之后，等几秒再出字
+  textFade: 1.5,        // 字淡入的秒数
+  gridW: 160,           // 统计擦除比例用的网格宽度
+
+  // ---- 运行时状态 ----
+  snap: undefined,      // S4 的画面（不含字）的截图
+  figG: undefined,      // 截图 ∩ figure 形状（始终保留的部分）
+  coverG: undefined,    // 截图 − 擦掉的地方
+  mask: undefined,      // 擦到的地方（白色笔画，屏幕坐标）
+  prev: undefined,
+  dirty: false,
+  fullyRevealed: false,
+  enterAt: 0,
+  doneAt: undefined,
+  gridH: 0,
+  opaque: undefined,
+  hit: undefined,
+  total: 0,
+  count: 0,
 }
 
 let currentScene = 1;   // 当前是第几幕
@@ -215,8 +258,13 @@ async function setup(){
   initScene2();
   initScene3();
   initScene4();
+  initScene5();
   if (START_SCENE === 2) goToScene2();
   if (START_SCENE === 3) goToScene3(false);
+  if (START_SCENE === 5) {                    // 直接从 S5 开始：先把 S4 当作已经完成，它会自动进入 S5
+    goToScene4(false);
+    S4.doneAt = millis() - 1e6;
+  }
   if (START_SCENE === 4) goToScene4(false);   // 直接从 S4 开始，没有过渡   // 直接从 S3 开始，没有过渡   // 直接从 S2 开始（会设好 S2 的开始时间）
 }
 
@@ -231,6 +279,7 @@ function draw(){
   else if (currentScene === 2) scene2();
   else if (currentScene === 3) scene3();
   else if (currentScene === 4) scene4();
+  else if (currentScene === 5) scene5();
   fill(0);
   text(`mouseX: ${mouseX/width}, mouseY: ${mouseY/height}`, 10, 10);
 }
@@ -928,16 +977,14 @@ function scene4(){
   image(S4.doorLayer, ox, oy, dw, dh);
   image(A.leilei, ox, oy, dw, dh);
 
-  // 6. 字
-  if (textA > 0) {
-    push();
-    noStroke();
-    fill(...S4.textColor, 255 * textA);
-    textSize(S4.textSize);
-    textAlign(CENTER, CENTER);
-    text(S4.text, S4.textX * width, S4.textY * height);
-    pop();
+  // 字完全显现并停留之后 → 进入 S5。先截下不含字的画面（字在 S5 里单独画，因为它要淡出）
+  if (!inTransition && S4.doneAt !== null && textT > S4.textFade + S4.holdSec) {
+    goToScene5();
+    return;
   }
+
+  // 6. 字
+  drawText4(textA);
 
   // 7. 从上往下的渐变过渡
   if (inTransition) drawTopDownTransition();
@@ -946,6 +993,18 @@ function scene4(){
   noStroke();
   fill(255);
   fadingBrush(mouseX, mouseY, S4.brushSize, 20, fadingBrushArr, [255,255,255,255]);
+}
+
+// S4 的字（S5 里也要用，所以单独写成函数）
+function drawText4(alpha){
+  if (alpha <= 0) return;
+  push();
+  noStroke();
+  fill(...S4.textColor, 255 * alpha);
+  textSize(S4.textSize);
+  textAlign(CENTER, CENTER);
+  text(S4.text, S4.textX * width, S4.textY * height);
+  pop();
 }
 
 // door / light = 遮罩 ∩ 图片。完成后遮罩逐渐被白色填满（= 整张图淡入，而且不会和已经擦出的部分叠两次）
@@ -1036,6 +1095,184 @@ function drawTopDownTransition(){
     S4.snapG.remove();
     S4.snapG = undefined;
     S4.snap = undefined;
+  }
+}
+
+// ===================== 第五幕 =====================
+
+function initScene5(){
+  S5.prev = null;
+  S5.dirty = false;
+  S5.fullyRevealed = false;
+  S5.doneAt = null;
+}
+
+// 进入 S5：把 S4 当前的画面（不含字）截下来，没有任何过渡
+function goToScene5(){
+  let { ox, w } = s5FigureRect();
+  S5.snap = get();
+
+  // 遮罩：屏幕大小，只存笔画
+  S5.mask = createGraphics(width, height);
+  S5.mask.pixelDensity(1);
+  S5.prev = null;
+  S5.fullyRevealed = false;
+  S5.doneAt = null;
+
+  // 始终保留的部分 = S4 截图 ∩ figure 形状（image mask）
+  S5.figG = createGraphics(width, height);
+  S5.figG.image(S5.snap, 0, 0, width, height);
+  S5.figG.drawingContext.globalCompositeOperation = 'destination-in';
+  S5.figG.image(S1.assets.figure, ox, 0, w, height);
+  S5.figG.drawingContext.globalCompositeOperation = 'source-over';
+
+  S5.coverG = createGraphics(width, height);
+
+  // 统计用网格：figure 以外的格子才算数
+  let G = S5.gridW;
+  S5.gridH = round(G * height / width);
+  let small = S1.assets.figure.get();
+  small.resize(256, 256);
+  small.loadPixels();
+  S5.opaque = new Uint8Array(G * S5.gridH);
+  S5.hit = new Uint8Array(G * S5.gridH);
+  S5.total = 0;
+  S5.count = 0;
+  for (let gy = 0; gy < S5.gridH; gy++) {
+    for (let gx = 0; gx < G; gx++) {
+      let sx = (gx + 0.5) / G * width;
+      let sy = (gy + 0.5) / S5.gridH * height;
+      let fx = floor((sx - ox) / w * 256);
+      let fy = floor(sy / height * 256);
+      let inside = fx >= 0 && fx < 256 && fy >= 0 && fy < 256 && small.pixels[(fy * 256 + fx) * 4 + 3] > 10;
+      if (!inside) {
+        S5.opaque[gy * G + gx] = 1;
+        S5.total++;
+      }
+    }
+  }
+
+  S5.enterAt = millis();
+  S5.dirty = true;
+  currentScene = 5;
+}
+
+// figure 在屏幕上的位置：和 S1 一样，高度撑满、水平居中
+function s5FigureRect(){
+  let f = S1.assets.figure;
+  let w = f.width * (height / f.height);
+  return { ox: (width - w) / 2, w: w };
+}
+
+function scene5(){
+  // 1. 擦除（完成之后不能再擦）
+  if (mouseIsPressed && S5.doneAt === null) {
+    eraseHole5();
+  } else {
+    S5.prev = null;
+  }
+
+  // 2. 判断是否完成
+  if (S5.doneAt === null && S5.count / S5.total >= S5.threshold) {
+    S5.doneAt = millis();
+  }
+
+  // 3. 时间线：S4 的字淡出；完成后其余部分全部消失 → 出 S5 的字
+  let s4TextA = 1 - constrain((millis() - S5.enterAt) / 1000 / S5.s4TextFade, 0, 1);
+  let t = S5.doneAt !== null ? (millis() - S5.doneAt) / 1000 : 0;
+  let revealA = S5.doneAt !== null ? constrain(t / S5.revealFade, 0, 1) : 0;
+  let textA = S5.doneAt !== null ? constrain((t - S5.revealFade - S5.textDelay) / S5.textFade, 0, 1) : 0;
+
+  // 4. 有新笔画，或者正在整体消失时，重新合成"盖子"
+  if (S5.dirty || (S5.doneAt !== null && !S5.fullyRevealed)) {
+    composeCover5(revealA);
+    if (revealA >= 1) S5.fullyRevealed = true;
+  }
+
+  // 5. 底色（/ leaf）→ 盖子（S4 图 − 擦掉的）→ figure 形状里的 S4 图（始终保留）
+  background(S5.underColor);
+  if (S5.under === 'leaf') {
+    let { ox, w } = s5FigureRect();
+    let lw = S1.assets.leaf.width * (height / S1.assets.leaf.height);
+    image(S1.assets.leaf, (width - lw) / 2, 0, lw, height);
+  }
+  image(S5.coverG, 0, 0, width, height);
+  image(S5.figG, 0, 0, width, height);
+
+  // 6. S4 的字淡出，S5 的字淡入
+  drawText4(s4TextA);
+  if (textA > 0) {
+    push();
+    noStroke();
+    drawingContext.globalAlpha = textA;
+    fill(S5.textColor);
+    textSize(S5.textSize);
+    textAlign(CENTER, CENTER);
+    // 一行一行单独画：带 emoji 的多行文字在 p5 里对齐会错位
+    let lines = S5.text.split('\n');
+    let lh = S5.textSize * 1.4;
+    for (let i = 0; i < lines.length; i++) {
+      text(lines[i], S5.textX * width, S5.textY * height + (i - (lines.length - 1) / 2) * lh);
+    }
+    drawingContext.globalAlpha = 1;
+    pop();
+  }
+
+  // 7. 渐隐笔刷
+  noStroke();
+  fill(255);
+  fadingBrush(mouseX, mouseY, S5.brushSize, 20, fadingBrushArr, [255,255,255,255]);
+}
+
+// 盖子 = S4 截图 − 擦掉的地方（完成后逐渐把整张都擦掉）
+function composeCover5(revealA){
+  let c = S5.coverG;
+  c.clear();
+  c.image(S5.snap, 0, 0, width, height);
+  c.drawingContext.globalCompositeOperation = 'destination-out';
+  c.image(S5.mask, 0, 0, width, height);
+  if (revealA > 0) {
+    c.noStroke();
+    c.fill(255, 255 * revealA);
+    c.rect(0, 0, width, height);
+  }
+  c.drawingContext.globalCompositeOperation = 'source-over';
+  S5.dirty = false;
+}
+
+// 在遮罩上画一笔（屏幕坐标）
+function eraseHole5(){
+  let m = S5.mask;
+  let p = S5.prev || { x: mouseX, y: mouseY };
+  let d = S5.brushSize;
+
+  m.stroke(255);
+  m.strokeWeight(d);
+  m.line(p.x, p.y, mouseX, mouseY);
+  m.noStroke();
+  m.fill(255);
+  m.circle(mouseX, mouseY, d);
+
+  let gk = S5.gridW / width;
+  let steps = max(1, ceil(dist(p.x, p.y, mouseX, mouseY) / (d * 0.25)));
+  for (let i = 0; i <= steps; i++) {
+    markGrid5(lerp(p.x, mouseX, i / steps) * gk, lerp(p.y, mouseY, i / steps) * gk, d / 2 * gk);
+  }
+  S5.prev = { x: mouseX, y: mouseY };
+  S5.dirty = true;
+}
+
+function markGrid5(cx, cy, r){
+  let G = S5.gridW;
+  for (let gy = max(0, floor(cy - r)); gy <= min(S5.gridH - 1, ceil(cy + r)); gy++) {
+    for (let gx = max(0, floor(cx - r)); gx <= min(G - 1, ceil(cx + r)); gx++) {
+      let i = gy * G + gx;
+      if (!S5.opaque[i] || S5.hit[i]) continue;
+      if (dist(gx + 0.5, gy + 0.5, cx, cy) <= r) {
+        S5.hit[i] = 1;
+        S5.count++;
+      }
+    }
   }
 }
 
