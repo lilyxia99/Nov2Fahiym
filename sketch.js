@@ -205,6 +205,8 @@ let S5 = {
   textY: 0.3,
   textDelay: 0.3,       // 完成之后，等几秒再出字
   textFade: 1.5,        // 字淡入的秒数
+  textHold: 3,          // 字完全显现之后停留几秒（填 Infinity = 一直留着）
+  textFadeOut: 1.5,     // 停留结束后，字淡出的秒数
   gridW: 160,           // 统计擦除比例用的网格宽度
 
   // ---- 运行时状态 ----
@@ -1201,7 +1203,9 @@ function scene5(){
   let s4TextA = 1 - constrain((millis() - S5.enterAt) / 1000 / S5.s4TextFade, 0, 1);
   let t = S5.doneAt !== null ? (millis() - S5.doneAt) / 1000 : 0;
   let revealA = S5.doneAt !== null ? constrain(t / S5.revealFade, 0, 1) : 0;
-  let textA = S5.doneAt !== null ? constrain((t - S5.revealFade - S5.textDelay) / S5.textFade, 0, 1) : 0;
+  let tText = t - S5.revealFade - S5.textDelay;       // 字出现之后过了几秒
+  let textA = S5.doneAt !== null ? constrain(tText / S5.textFade, 0, 1) : 0;
+  textA *= 1 - constrain((tText - S5.textFade - S5.textHold) / S5.textFadeOut, 0, 1);   // 停留结束后淡出
 
   // 4. 有新笔画，或者正在整体消失时，重新合成"盖子"
   if (S5.dirty || (S5.doneAt !== null && !S5.fullyRevealed)) {
