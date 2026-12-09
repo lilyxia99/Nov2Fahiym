@@ -760,16 +760,14 @@ function scene3(){
   if (S3.doneAt !== null) {
     push();
     noStroke();
-    drawingContext.globalAlpha = a;                    // 淡入
-    fill(S3.textColor);                                // 数组 [r,g,b] 或 '#ff6017' 都可以
-    drawingContext.shadowColor = S3.shadowColor;       // 右下角的模糊阴影
+    fill(withAlpha(S3.textColor, a));                  // 淡入。textColor 数组 [r,g,b] 或 '#ff6017' 都可以
+    drawingContext.shadowColor = rgbaString(withAlpha(S3.shadowColor, a));   // 右下角的模糊阴影（跟着淡入）
     drawingContext.shadowBlur = S3.shadowBlur;
     drawingContext.shadowOffsetX = S3.shadowOffset;
     drawingContext.shadowOffsetY = S3.shadowOffset;
     textSize(S3.textSize);
     textAlign(CENTER, CENTER);
     text(stage.text, width / 2, height / 2);
-    drawingContext.globalAlpha = 1;
     drawingContext.shadowColor = 'rgba(0,0,0,0)';      // 关掉阴影，免得影响后面画的东西
     drawingContext.shadowBlur = 0;
     drawingContext.shadowOffsetX = 0;
@@ -1015,17 +1013,27 @@ function scene4(){
   fadingBrush(mouseX, mouseY, S4.brushSize, 20, fadingBrushArr, [255,255,255,255]);
 }
 
+// 颜色（数组 [r,g,b(,a)] 或 '#rrggbb' / 'rgba(...)' 字符串）+ 淡入进度 a(0-1) → p5 颜色
+function withAlpha(col, a){
+  let c = color(col);
+  c.setAlpha(alpha(c) * a);
+  return c;
+}
+
+// p5 颜色 → canvas 用的 'rgba(r,g,b,a)' 字符串（给 shadowColor 用）
+function rgbaString(c){
+  return `rgba(${red(c)},${green(c)},${blue(c)},${alpha(c) / 255})`;
+}
+
 // S4 的字（S5 里也要用，所以单独写成函数）
 function drawText4(alpha){
   if (alpha <= 0) return;
   push();
   noStroke();
-  drawingContext.globalAlpha = alpha;                  // 淡入淡出
-  fill(S4.textColor);                                  // 数组 [r,g,b] 或 '#ffffff' 都可以
+  fill(withAlpha(S4.textColor, alpha));                // 淡入淡出。数组 [r,g,b] 或 '#ffffff' 都可以
   textSize(S4.textSize);
   textAlign(CENTER, CENTER);
   text(S4.text, S4.textX * width, S4.textY * height);
-  drawingContext.globalAlpha = 1;
   pop();
 }
 
@@ -1228,8 +1236,7 @@ function scene5(){
   if (textA > 0) {
     push();
     noStroke();
-    drawingContext.globalAlpha = textA;
-    fill(S5.textColor);
+    fill(withAlpha(S5.textColor, textA));
     textSize(S5.textSize);
     textAlign(CENTER, CENTER);
     // 一行一行单独画：带 emoji 的多行文字在 p5 里对齐会错位
@@ -1238,7 +1245,6 @@ function scene5(){
     for (let i = 0; i < lines.length; i++) {
       text(lines[i], S5.textX * width, S5.textY * height + (i - (lines.length - 1) / 2) * lh);
     }
-    drawingContext.globalAlpha = 1;
     pop();
   }
 
