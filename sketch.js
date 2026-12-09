@@ -1,5 +1,5 @@
 // 从第几幕开始（1 = S1，2 = S2，3 = S3，4 = S4，5 = S5）。调试某一幕时改这里
-let START_SCENE = 4;
+let START_SCENE = 1;
 
 // 所有文字用的字体（Google Fonts 的 Short Stack，index.html 里已经引入）
 let FONT = 'Short Stack';
