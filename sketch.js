@@ -40,7 +40,7 @@ let S2 = {
   assets:{
     flight: undefined,
   },
-  brushSize: 50,        // 擦除笔刷直径（屏幕像素）
+  brushSize: 100,        // 擦除笔刷直径（屏幕像素）
   maskWidth: 1280,      // 擦除遮罩的宽度（越大边缘越细腻，也越吃性能）
   threshold: 0.8,       // 擦出心形图线条的多少算完成
   revealFade: 1.5,      // 完成后剩下的线条和字淡入的秒数
@@ -91,12 +91,15 @@ let S3 = {
 
   // ---- 参数 ----
   fit: 'cover',         // 'cover' = 铺满屏幕（会裁掉边缘）| 'contain' = 完整显示（可能有空白边）
-  brushSize: 70,        // 擦除笔刷直径（屏幕像素）
+  brushSize: 90,        // 擦除笔刷直径（屏幕像素）
   threshold: 0.8,       // 每一关擦出多少算完成（stages 里可以单独覆盖）
   revealFade: 1.5,      // 完成后盖子淡出、图和字淡入的秒数
   holdSec: 2,           // 最后一关的字完全显现之后，停留几秒再进入 S4（从上往下渐变）
   textSize: 16,
-  textColor: [255, 255, 255],
+  textColor: "#ffffff",
+  shadowColor: 'rgba(0,0,0,0.55)',  // 字的阴影颜色（含透明度）
+  shadowBlur: 5,        // 阴影的模糊程度（0 = 硬边）
+  shadowOffset: 2,      // 阴影往右下偏移多少像素
   coverW: 1600,         // 盖子画布的宽度（越大越清晰，也越吃内存）
 
   // ---- 从 S2 过渡到 S3 的 Voronoi 渐变 ----
@@ -755,10 +758,20 @@ function scene3(){
   if (S3.doneAt !== null) {
     push();
     noStroke();
-    fill(...S3.textColor, 255 * a);
+    drawingContext.globalAlpha = a;                    // 淡入
+    fill(S3.textColor);                                // 数组 [r,g,b] 或 '#ff6017' 都可以
+    drawingContext.shadowColor = S3.shadowColor;       // 右下角的模糊阴影
+    drawingContext.shadowBlur = S3.shadowBlur;
+    drawingContext.shadowOffsetX = S3.shadowOffset;
+    drawingContext.shadowOffsetY = S3.shadowOffset;
     textSize(S3.textSize);
     textAlign(CENTER, CENTER);
     text(stage.text, width / 2, height / 2);
+    drawingContext.globalAlpha = 1;
+    drawingContext.shadowColor = 'rgba(0,0,0,0)';      // 关掉阴影，免得影响后面画的东西
+    drawingContext.shadowBlur = 0;
+    drawingContext.shadowOffsetX = 0;
+    drawingContext.shadowOffsetY = 0;
     pop();
   }
 
@@ -792,9 +805,14 @@ function nextStage3(dw){
   cv.image(S3.assets[stage.key], 0, 0, cv.width, cv.height);
   cv.push();
   cv.noStroke();
-  cv.fill(...S3.textColor);
+  cv.fill(S3.textColor);
   cv.textFont(FONT);
-  cv.textSize(S3.textSize * cv.width / dw);            // 字的大小换算到盖子的像素
+  let k = cv.width / dw;                               // 屏幕像素 → 盖子像素
+  cv.drawingContext.shadowColor = S3.shadowColor;      // 阴影也要换算，这样和上面显示的一模一样
+  cv.drawingContext.shadowBlur = S3.shadowBlur * k;
+  cv.drawingContext.shadowOffsetX = S3.shadowOffset * k;
+  cv.drawingContext.shadowOffsetY = S3.shadowOffset * k;
+  cv.textSize(S3.textSize * k);                        // 字的大小换算到盖子的像素
   cv.textAlign(CENTER, CENTER);
   cv.text(stage.text, cv.width / 2, cv.height / 2);
   cv.pop();
@@ -1000,10 +1018,12 @@ function drawText4(alpha){
   if (alpha <= 0) return;
   push();
   noStroke();
-  fill(...S4.textColor, 255 * alpha);
+  drawingContext.globalAlpha = alpha;                  // 淡入淡出
+  fill(S4.textColor);                                  // 数组 [r,g,b] 或 '#ffffff' 都可以
   textSize(S4.textSize);
   textAlign(CENTER, CENTER);
   text(S4.text, S4.textX * width, S4.textY * height);
+  drawingContext.globalAlpha = 1;
   pop();
 }
 
