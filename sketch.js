@@ -280,8 +280,8 @@ function draw(){
   else if (currentScene === 3) scene3();
   else if (currentScene === 4) scene4();
   else if (currentScene === 5) scene5();
-  fill(0);
-  text(`mouseX: ${mouseX/width}, mouseY: ${mouseY/height}`, 10, 10);
+  //fill(0);
+  //text(`mouseX: ${mouseX/width}, mouseY: ${mouseY/height}`, 10, 10);
 }
 
 // 进入 scene1 时初始化一次
