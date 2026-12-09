@@ -93,6 +93,8 @@ let S3 = {
   fit: 'cover',         // 'cover' = 铺满屏幕（会裁掉边缘）| 'contain' = 完整显示（可能有空白边）
   brushSize: 90,        // 擦除笔刷直径（屏幕像素）
   threshold: 0.8,       // 每一关擦出多少算完成（stages 里可以单独覆盖）
+  mobileThreshold: 0.75, // 手机竖屏时，region: 'circle' 的那一关改成"整个屏幕擦到这个比例就算完成"
+  needed: 0.8,          // （运行时）这一关实际要擦到的比例
   revealFade: 1.5,      // 完成后盖子淡出、图和字淡入的秒数
   holdSec: 2,           // 最后一关的字完全显现之后，停留几秒再进入 S4（从上往下渐变）
   textSize: 16,
@@ -693,13 +695,17 @@ function prepareGrid3(){
 
   let stage = S3.stages[S3.stage];
   let R = s3Rect();
+  let portrait = width < height;                       // 手机竖屏
+  // 这一关擦到多少算完成：手机竖屏的圆形关卡 = 整个屏幕擦到 mobileThreshold
+  S3.needed = (stage.region === 'circle' && portrait) ? S3.mobileThreshold : (stage.threshold ?? S3.threshold);
   for (let gy = 0; gy < gh; gy++) {
     for (let gx = 0; gx < gw; gx++) {
       let i = gy * gw + gx;
       if (small.pixels[i * 4 + 3] <= 10) continue;       // 这一格没有图像
-      if (stage.region === 'circle') {                   // 只算屏幕中间那个圆里的格子
-        let sx = R.ox + (gx + 0.5) / gw * R.dw;
-        let sy = R.oy + (gy + 0.5) / gh * R.dh;
+      let sx = R.ox + (gx + 0.5) / gw * R.dw;
+      let sy = R.oy + (gy + 0.5) / gh * R.dh;
+      if (sx < 0 || sx > width || sy < 0 || sy > height) continue;   // 被屏幕裁掉的部分擦不到，不算
+      if (stage.region === 'circle' && !portrait) {      // 只算屏幕中间那个圆里的格子（手机竖屏不用圆，看整个屏幕）
         if (dist(sx, sy, width / 2, height / 2) > height / 2) continue;
       }
       S3.opaque[i] = 1;
@@ -738,7 +744,7 @@ function scene3(){
   }
 
   // 2. 判断这一关是否完成
-  if (!inTransition && S3.doneAt === null && S3.count / S3.total >= (stage.threshold ?? S3.threshold)) {
+  if (!inTransition && S3.doneAt === null && S3.count / S3.total >= S3.needed) {
     S3.doneAt = millis();
   }
 
