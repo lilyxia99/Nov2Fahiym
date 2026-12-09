@@ -142,7 +142,7 @@ let S4 = {
 
   // ---- 参数 ----
   fit: 'cover',         // 'cover' = 铺满屏幕（会裁掉边缘）| 'contain' = 完整显示
-  brushSize: 60,        // 擦除笔刷直径（屏幕像素）
+  brushSize: 80,        // 擦除笔刷直径（屏幕像素）
   threshold: 0.8,       // door + light 擦出多少算完成
   revealFade: 1.5,      // 完成后 door 和 light 完全显现的秒数
   fahiymFade: 2,        // 然后 fahiym 渐渐出现的秒数
